@@ -45,6 +45,12 @@ parsed=$(printf '%s\n' \
 want_parsed=$'youtube.com\nmusic.youtube.com'
 assert_eq "$parsed" "$want_parsed" "parse_targets_lines filters"
 
+# --- IP preference → аргументы семейства адресов для curl/openssl ---
+IP_PREFERENCE=IPv4; sync_ip_preference_args
+assert_eq "${IP_FAMILY_ARGS[*]-}" "-4" "IPv4 → -4 в пробах"
+IP_PREFERENCE=IPv6; sync_ip_preference_args
+assert_eq "${IP_FAMILY_ARGS[*]-}" "" "IPv6 → без принудительного -6 (откат сохраняется)"
+
 if (( fail )); then
     echo "smoke-yt-dpi-sh: FAILED" >&2
     exit 1

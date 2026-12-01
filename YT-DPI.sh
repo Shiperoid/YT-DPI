@@ -137,6 +137,17 @@ HAS_OPENSSL=false
 # TLS1.3 через openssl (macOS / Schannel), а не через curl --tlsv1.3.
 TLS13_VIA_OPENSSL=false
 
+# Аргументы семейства адресов для curl/openssl по IP_PREFERENCE.
+# IPv4 → жёстко только IPv4 (-4); IPv6 → порядок ОС (IPv6 первым, откат на IPv4).
+IP_FAMILY_ARGS=()
+sync_ip_preference_args() {
+    IP_FAMILY_ARGS=()
+    if [[ "${IP_PREFERENCE:-IPv6}" == "IPv4" ]]; then
+        IP_FAMILY_ARGS=( -4 )
+    fi
+}
+sync_ip_preference_args
+
 if ! $_YT_DPI_LIB_ONLY; then
     _required_cmds="curl awk"
     [[ "$OSTYPE" == "darwin"* ]] && _required_cmds="$_required_cmds openssl"
@@ -705,7 +716,7 @@ resolve_cdn_from_redirector() {
     local curl_px=() rnd cdn_raw cdn_short
     if [[ "${PROXY_ENABLED}" == true ]] || [[ "${PROXY_ENABLED}" == "1" ]]; then curl_px=( -x "$PROXY_STR" ); fi
     rnd=$(awk 'BEGIN { srand(); print int(1048576 * rand()) }')
-    cdn_raw=$(curl -s -m "${CDN_CURL_S:-3}" -A "curl/7.88.1" "${curl_px[@]}" "http://redirector.googlevideo.com/report_mapping?di=no&nocache=$rnd" 2>/dev/null) || true
+    cdn_raw=$(curl -s -m "${CDN_CURL_S:-3}" -A "curl/7.88.1" "${curl_px[@]}" "${IP_FAMILY_ARGS[@]}" "http://redirector.googlevideo.com/report_mapping?di=no&nocache=$rnd" 2>/dev/null) || true
     [[ -z "$cdn_raw" ]] && return
 
     if [[ "$cdn_raw" =~ =\>[[:space:]]+([A-Za-z0-9-]+) ]]; then
@@ -729,7 +740,7 @@ geo_fetch_from_providers() {
 
     # ip-api.com
     url="https://ip-api.com/json/?fields=status,countryCode,city,isp"
-    raw=$(curl -s -A "curl/7.88.1" -m 2 "${curl_px[@]}" "$url" 2>/dev/null) || raw=""
+    raw=$(curl -s -A "curl/7.88.1" -m 2 "${curl_px[@]}" "${IP_FAMILY_ARGS[@]}" "$url" 2>/dev/null) || raw=""
     if echo "$raw" | jq -e '.status == "success" and .isp' &>/dev/null; then
         local isp loc
         isp=$(echo "$raw" | jq -r '.isp // empty')
@@ -741,7 +752,7 @@ geo_fetch_from_providers() {
 
     # ifconfig.co
     url="https://ifconfig.co/json"
-    raw=$(curl -s -A "curl/7.88.1" -m 2 "${curl_px[@]}" "$url" 2>/dev/null) || raw=""
+    raw=$(curl -s -A "curl/7.88.1" -m 2 "${curl_px[@]}" "${IP_FAMILY_ARGS[@]}" "$url" 2>/dev/null) || raw=""
     if echo "$raw" | jq -e '.org and .country' &>/dev/null; then
         local isp loc
         isp=$(echo "$raw" | jq -r '.org // empty')
@@ -751,7 +762,7 @@ geo_fetch_from_providers() {
 
     # ipapi.co
     url="https://ipapi.co/json/"
-    raw=$(curl -s -A "curl/7.88.1" -m 2 "${curl_px[@]}" "$url" 2>/dev/null) || raw=""
+    raw=$(curl -s -A "curl/7.88.1" -m 2 "${curl_px[@]}" "${IP_FAMILY_ARGS[@]}" "$url" 2>/dev/null) || raw=""
     if echo "$raw" | jq -e '(.error | not) and .org and .country_code' &>/dev/null; then
         local isp loc
         isp=$(echo "$raw" | jq -r '.org // empty')
@@ -761,7 +772,7 @@ geo_fetch_from_providers() {
 
     # ipwhois.app
     url="https://ipwhois.app/json/"
-    raw=$(curl -s -A "curl/7.88.1" -m 2 "${curl_px[@]}" "$url" 2>/dev/null) || raw=""
+    raw=$(curl -s -A "curl/7.88.1" -m 2 "${curl_px[@]}" "${IP_FAMILY_ARGS[@]}" "$url" 2>/dev/null) || raw=""
     if echo "$raw" | jq -e '.success == true and .isp' &>/dev/null; then
         local isp loc
         isp=$(echo "$raw" | jq -r '.isp // empty')
@@ -771,7 +782,7 @@ geo_fetch_from_providers() {
 
     # ipinfo.io
     url="https://ipinfo.io/json"
-    raw=$(curl -s -A "curl/7.88.1" -m 2 "${curl_px[@]}" "$url" 2>/dev/null) || raw=""
+    raw=$(curl -s -A "curl/7.88.1" -m 2 "${curl_px[@]}" "${IP_FAMILY_ARGS[@]}" "$url" 2>/dev/null) || raw=""
     if echo "$raw" | jq -e '(.error | not) and .org and .country' &>/dev/null; then
         local isp loc
         isp=$(echo "$raw" | jq -r '(.org // "") | split(" ") | .[0:2] | join(" ")' 2>/dev/null)
@@ -834,7 +845,7 @@ get_network_info() {
         LOC="UNKNOWN"
         local geo_tmp geo_raw
         geo_tmp="$TMP_DIR/yt_dpi_geo.$$"
-        curl -s -A "curl/7.88.1" -m 2 "${curl_px[@]}" "http://ip-api.com/line/?fields=status,countryCode,city,isp" >"$geo_tmp" 2>/dev/null || true
+        curl -s -A "curl/7.88.1" -m 2 "${curl_px[@]}" "${IP_FAMILY_ARGS[@]}" "http://ip-api.com/line/?fields=status,countryCode,city,isp" >"$geo_tmp" 2>/dev/null || true
         geo_raw=$(cat "$geo_tmp" 2>/dev/null)
         rm -f "$geo_tmp"
         if [[ "$(echo "$geo_raw" | sed -n '1p' | tr -d '\r\n')" == "success" ]]; then
@@ -986,6 +997,7 @@ show_settings_menu() {
         case "$c" in
             1)
                 if [[ "$IP_PREFERENCE" == "IPv6" ]]; then IP_PREFERENCE="IPv4"; else IP_PREFERENCE="IPv6"; fi
+                sync_ip_preference_args
                 config_save
                 echo -e "\n${C_GRN}[OK] IpPreference: $IP_PREFERENCE${C_RST}"; sleep 1
                 ;;
@@ -1334,7 +1346,7 @@ _probe_tls12() {
     local -a px=("${@:3}")
     if ! $CURL_HAS_TLS_MAX; then echo "N/A"; return; fi
     local out ec
-    out=$(curl -k -sS -m "$to" "${px[@]}" -I "https://$target" --tls-max 1.2 2>&1); ec=$?
+    out=$(curl -k -sS -m "$to" "${px[@]}" "${IP_FAMILY_ARGS[@]}" -I "https://$target" --tls-max 1.2 2>&1); ec=$?
     _tls_classify_curl "$ec" "$out"
 }
 
@@ -1349,7 +1361,7 @@ _probe_tls13() {
     if $CURL_USES_SCHANNEL; then echo "N/A"; return; fi
     if ! $CURL_HAS_TLS13; then echo "N/A"; return; fi
     local out ec
-    out=$(LC_ALL=C curl -k -sS -m "$to" "${px[@]}" -I "https://$target" --tlsv1.3 2>&1); ec=$?
+    out=$(LC_ALL=C curl -k -sS -m "$to" "${px[@]}" "${IP_FAMILY_ARGS[@]}" -I "https://$target" --tlsv1.3 2>&1); ec=$?
     _tls_classify_curl "$ec" "$out"
 }
 
@@ -1358,7 +1370,7 @@ _tls13_openssl() {
     local target="$1" to="${2:-$TLS_FAST_S}"
     local out
     if ! command -v openssl &>/dev/null; then echo "N/A"; return; fi
-    out=$(echo Q | _run_timeout "$to" openssl s_client -tls1_3 \
+    out=$(echo Q | _run_timeout "$to" openssl s_client "${IP_FAMILY_ARGS[@]}" -tls1_3 \
         -connect "${target}:443" -servername "$target" 2>&1)
     if echo "$out" | grep -qiE 'Protocol[[:space:]]*:[[:space:]]*TLSv1\.3|[[:space:]]New,[[:space:]]*TLSv1\.3'; then
         echo "OK"
@@ -1407,7 +1419,7 @@ worker() {
     fi
 
     local http_out lat_raw rip http_ec
-    http_out=$(curl -s -m "$HTTP_TIMEOUT_S" "${curl_px[@]}" -I "http://$target" -A "curl/7.88.1" -w "\nREMOTE_IP=%{remote_ip}\nTIME_TOTAL=%{time_total}" 2>&1)
+    http_out=$(curl -s -m "$HTTP_TIMEOUT_S" "${curl_px[@]}" "${IP_FAMILY_ARGS[@]}" -I "http://$target" -A "curl/7.88.1" -w "\nREMOTE_IP=%{remote_ip}\nTIME_TOTAL=%{time_total}" 2>&1)
     http_ec=$?
     rip=$(printf '%s\n' "$http_out" | sed -n 's/^REMOTE_IP=//p' | tail -n 1 | tr -d '\r\n\t ')
     if [[ "${PROXY_ENABLED}" != true ]] && [[ "${PROXY_ENABLED}" != "1" ]]; then
@@ -1467,7 +1479,7 @@ worker() {
         local t12_tmp="$TMP_DIR/w.${row}.12" t13_tmp="$TMP_DIR/w.${row}.13"
         local ec12=2 ec13=2 pid12="" pid13=""
         if $CURL_HAS_TLS_MAX; then
-            curl -k -sS -m "$TLS_FAST_S" "${curl_px[@]}" -I "https://$target" --tls-max 1.2 >"$t12_tmp" 2>&1 & pid12=$!
+            curl -k -sS -m "$TLS_FAST_S" "${curl_px[@]}" "${IP_FAMILY_ARGS[@]}" -I "https://$target" --tls-max 1.2 >"$t12_tmp" 2>&1 & pid12=$!
         else
             : >"$t12_tmp"
         fi
@@ -1476,7 +1488,7 @@ worker() {
         elif $CURL_USES_SCHANNEL; then
             printf 'N/A' >"$t13_tmp"
         elif $CURL_HAS_TLS13; then
-            LC_ALL=C curl -k -sS -m "$TLS_FAST_S" "${curl_px[@]}" -I "https://$target" --tlsv1.3 >"$t13_tmp" 2>&1 & pid13=$!
+            LC_ALL=C curl -k -sS -m "$TLS_FAST_S" "${curl_px[@]}" "${IP_FAMILY_ARGS[@]}" -I "https://$target" --tlsv1.3 >"$t13_tmp" 2>&1 & pid13=$!
         else
             : >"$t13_tmp"
         fi
@@ -1573,6 +1585,7 @@ if $_YT_DPI_LIB_ONLY; then
 fi
 
 config_load
+sync_ip_preference_args
 debug_log_session_header_if_needed
 
 FIRST_RUN=true
