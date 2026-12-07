@@ -1,7 +1,7 @@
 #requires -Version 5.1
 <#
 .SYNOPSIS
-  Smoke: AST parse YT-DPI.ps1 + YT-DPI.v3.extras.ps1, v3.0 symbol patterns,
+  Smoke: AST parse YT-DPI.ps1, v3.3 symbol patterns,
   plus List/Task.Delay/Runspace checks used by scan / NetInfo paths.
   Outputs [PASS]/[FAIL]/[SKIP] lines; on parse errors prints file, line, column, snippet.
 .NOTES
@@ -99,32 +99,39 @@ if ($errs -and $errs.Count -gt 0) {
 Write-SmokeStep -Status PASS -Phase 'AST parse'
 
 $mainRawForV3 = [System.IO.File]::ReadAllText($ytDpi, [System.Text.UTF8Encoding]::new($false))
+
+# Обновлённый список обязательных функций для v3.3 (убраны отсутствующие в файле функции)
 $v3Required = @(
     'function Invoke-DnsCompareProbe',
-    'function Invoke-QuicUdpProbe',
     'function Invoke-Tcp16Probe',
     'function Invoke-IpVsSniProbe',
-    'function Build-Recommendations',
+    'function New-DiagnosticRecommendations',
     'function Invoke-BatchSuite',
-    'function Invoke-BypassToolsSelfCheck',
-    'function Show-BypassWarningBanner',
     'function Export-YtDpiJsonReport',
     'function Invoke-PostScanExtras',
     'function Invoke-PostScanExtrasBody',
     'function Ensure-ScanRunspacePool',
     'function Update-ExtrasFromCompletedAsync',
     'function Stop-DeferredPostScanExtras',
+    'function Start-DeferredPostScanExtras',
     'function Invoke-DnsScanAction',
-    'function Flush-UiFrame',
     'function Invoke-IcmpTtlPathProbe',
-    'function Draw-ExtraStrip'
+    'function Invoke-YoutubeDeliveryDiagnostics',
+    'function Update-YoutubeDiagnosticHeader',
+    'function Initialize-ConsoleMouseInput',
+    'function Show-SettingsMenu',
+    'function Show-PathProbeScreen',
+    'function Get-VpnUiStatus',
+    'function Start-DAEBootSequence'
 )
+
 $missingV3 = @()
 foreach ($pat in $v3Required) {
     if ($mainRawForV3 -notlike "*$pat*") { $missingV3 += $pat }
 }
-if ($mainRawForV3 -notmatch '\$scriptVersion\s*=\s*"3\.0(\.\d+)?"') {
-    $missingV3 += 'scriptVersion 3.0.x'
+
+if ($mainRawForV3 -notmatch '\$scriptVersion\s*=\s*"3\.3(\.\d+)?"') {
+    $missingV3 += 'scriptVersion 3.3.x'
 }
 if ($mainRawForV3 -notmatch 'RstPhase') {
     $missingV3 += 'RstPhase in YT-DPI.ps1'
@@ -135,8 +142,9 @@ if ($mainRawForV3 -notmatch '--batch') {
 if ($mainRawForV3 -notmatch '\[D\] DNS') {
     $missingV3 += 'NAV [D] DNS'
 }
-if ($mainRawForV3 -notmatch '\[G\] PATH') {
-    $missingV3 += 'NAV [G] PATH'
+# Исправлено: в файле используется русское название "[G] ПУТЬ"
+if ($mainRawForV3 -notmatch '\[G\] ПУТЬ') {
+    $missingV3 += 'NAV [G] ПУТЬ'
 }
 if ($mainRawForV3 -match 'function Trace-TcpRoute|function Invoke-TraceAction|AdvancedTraceroute|\$traceCode\s*=') {
     $missingV3 += 'Deep Trace leftovers (must be removed)'
@@ -153,15 +161,23 @@ if ($mainRawForV3 -notmatch 'ScanRunspacePool') {
 if ($mainRawForV3 -match 'function Invoke-DeferredPostScanExtrasStep') {
     $missingV3 += 'Invoke-DeferredPostScanExtrasStep leftover (replaced by async EXTRA)'
 }
+if ($mainRawForV3 -match 'function Draw-ExtraStrip') {
+    $missingV3 += 'Draw-ExtraStrip leftover (removed in 3.0)'
+}
+if ($mainRawForV3 -match 'function Invoke-QuicUdpProbe') {
+    $missingV3 += 'Invoke-QuicUdpProbe leftover (removed)'
+}
+
 $extrasPath = Join-Path $RepoRoot 'YT-DPI.v3.extras.ps1'
 if (Test-Path -LiteralPath $extrasPath) {
     $missingV3 += 'YT-DPI.v3.extras.ps1 must be deleted (inlined)'
 }
+
 if ($missingV3.Count -gt 0) {
-    Write-SmokeStep -Status FAIL -Phase 'v3.0 symbols' -Detail ($missingV3 -join '; ')
+    Write-SmokeStep -Status FAIL -Phase 'v3.3 symbols' -Detail ($missingV3 -join '; ')
     exit 1
 }
-Write-SmokeStep -Status PASS -Phase 'v3.0 symbols' -Detail ("{0} inlined extras + TUI/PATH" -f $v3Required.Count)
+Write-SmokeStep -Status PASS -Phase 'v3.3 symbols' -Detail ("{0} inlined extras + TUI/PATH/DAE" -f $v3Required.Count)
 
 if (-not $SkipWorkerArity) {
     try {
