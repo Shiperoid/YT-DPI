@@ -21,7 +21,8 @@ if not exist "%SCRIPT_PATH%" (
     )
 )
 
-title YT-DPI v3.0.2
+title YT-DPI v3.3
+mode con: cols=150 lines=45 >nul 2>&1
 "%PS_EXE%" -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT_PATH%" %*
 endlocal
 exit /b %ERRORLEVEL%
